@@ -8,7 +8,8 @@ const cron = require('node-cron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const net = require('net');
+const dns = require('node:dns').promises;
+const ipaddr = require('ipaddr.js');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -25,14 +26,17 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   next();
 });
-app.use(express.static(path.join(__dirname)));
+app.use((req, res, next) => {
+  if (/^\\/(?:data|\\.wwebjs_auth|\\.wwebjs_cache)(?:\\/|$)/i.test(req.path)) return res.sendStatus(404);
+  next();
+});
+app.use(express.static(path.join(__dirname), { dotfiles: 'deny', index: 'index.html' }));
 
 let whatsappClient = null;
 let qrCodeData = null;
 let connectionState = 'disconnected';
 let availableChats = [];
 let clientStarting = false;
-let browser = null;
 let automations = loadAutomations();
 let processing = false;
 
@@ -69,18 +73,29 @@ function publicAutomation(a) {
   const { lastSentKeys, ...safe } = a;
   return safe;
 }
-function validatePublicUrl(value) {
+async function validatePublicUrl(value) {
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error('Enter a valid website URL.'); }
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Only HTTP and HTTPS URLs are allowed.');
-  const host = parsed.hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '::1' || host.endsWith('.local')) {
-    throw new Error('Private and local network URLs are not allowed.');
-  }
-  if (net.isIP(host) && (host.startsWith('10.') || host.startsWith('192.168.') || host.startsWith('127.') || host.startsWith('169.254.') || host.startsWith('172.'))) {
-    throw new Error('Private network IP addresses are not allowed.');
-  }
+  const host = parsed.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) throw new Error('Private and local network URLs are not allowed.');
+  let addresses;
+  try { addresses = ipaddr.isValid(host) ? [{ address: host }] : await dns.lookup(host, { all: true, verbatim: true }); }
+  catch { throw new Error('Website hostname could not be resolved.'); }
+  if (!addresses.length || addresses.some(item => {
+    try { return ipaddr.process(item.address).range() !== 'unicast'; } catch { return true; }
+  })) throw new Error('Private, reserved and local network destinations are not allowed.');
   return parsed.href;
+}
+async function isPublicRequestUrl(value) {
+  try {
+    const parsed = new URL(value);
+    if (!['http:', 'https:'].includes(parsed.protocol)) return false;
+    const host = parsed.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return false;
+    const addresses = ipaddr.isValid(host) ? [{ address: host }] : await dns.lookup(host, { all: true, verbatim: true });
+    return addresses.length > 0 && addresses.every(item => ipaddr.process(item.address).range() === 'unicast');
+  } catch { return false; }
 }
 function formatMessage(template, data, addTimestamp) {
   let message = String(template || '');
@@ -91,16 +106,16 @@ function formatMessage(template, data, addTimestamp) {
   return message.trim();
 }
 async function scrapeWebsite(url, scrapeType = 'text', limit = 5, customSelector = '') {
-  const safeUrl = validatePublicUrl(url);
+  const safeUrl = await validatePublicUrl(url);
   const count = Math.max(1, Math.min(50, Number(limit) || 5));
-  browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+  const scrapeBrowser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
   try {
-    const page = await browser.newPage();
+    const page = await scrapeBrowser.newPage();
     await page.setRequestInterception(true);
-    page.on('request', request => {
-      const protocol = new URL(request.url()).protocol;
-      if (['http:', 'https:', 'data:'].includes(protocol)) request.continue();
-      else request.abort();
+    page.on('request', async request => {
+      if (request.url().startsWith('data:')) return request.continue();
+      if (await isPublicRequestUrl(request.url())) return request.continue();
+      return request.abort();
     });
     await page.goto(safeUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
     const $ = cheerio.load(await page.content());
@@ -128,7 +143,7 @@ async function scrapeWebsite(url, scrapeType = 'text', limit = 5, customSelector
     }
     return results;
   } finally {
-    if (browser) { await browser.close().catch(() => {}); browser = null; }
+    await scrapeBrowser.close().catch(() => {});
   }
 }
 function requireConnected() {
@@ -146,7 +161,7 @@ async function sendMessage(chatId, message, mediaUrl) {
   requireConnected();
   if (!availableChats.some(g => g.id === chatId)) throw new Error('Selected group is not in the current WhatsApp group list.');
   if (mediaUrl) {
-    const media = await MessageMedia.fromUrl(validatePublicUrl(mediaUrl), { unsafeMime: false });
+    const media = await MessageMedia.fromUrl(await validatePublicUrl(mediaUrl), { unsafeMime: false });
     await whatsappClient.sendMessage(chatId, media, { caption: message });
   } else {
     await whatsappClient.sendMessage(chatId, message);
@@ -243,7 +258,7 @@ app.get('/api/automations', (req, res) => res.json({ automations: automations.ma
 app.post('/api/automations', (req, res) => {
   try {
     const b = req.body || {};
-    const url = validatePublicUrl(b.url);
+    const url = await validatePublicUrl(b.url);
     if (!Array.isArray(b.groups) || !b.groups.length) throw new Error('Select at least one WhatsApp group.');
     if (!b.groups.every(id => availableChats.some(g => g.id === id))) throw new Error('Refresh groups and select valid groups from this connected account.');
     if (!ALLOWED_INTERVALS.has(String(b.interval))) throw new Error('Unsupported posting interval.');
