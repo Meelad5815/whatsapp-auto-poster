@@ -1,0 +1,20 @@
+services:
+  whatsapp-auto-poster:
+    build: .
+    container_name: mrk-whatsapp-auto-poster
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in the server environment}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - whatsapp_data:/app/data
+      - whatsapp_session:/app/.wwebjs_auth
+    shm_size: "1gb"
+
+volumes:
+  whatsapp_data:
+  whatsapp_session:
