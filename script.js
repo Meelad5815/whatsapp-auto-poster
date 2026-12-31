@@ -200,3 +200,29 @@ function showLoading(message) {
   document.body.appendChild(loader);
 }
 function hideLoading() { document.getElementById('globalLoader')?.remove(); }
+
+async function sendManualMessage() {
+  const message = document.getElementById('manualMessage').value.trim();
+  const mediaUrl = document.getElementById('manualMediaUrl').value.trim();
+  const groups = Array.from(document.querySelectorAll('#groupsList input:checked')).map(input => input.value);
+  if (!message) return showNotification('Write a message first.', 'error');
+  if (!groups.length) return showNotification('Select at least one WhatsApp group.', 'error');
+  if (!confirm('Send this message to ' + groups.length + ' selected group(s)?')) return;
+  try {
+    showLoading('Sending message to selected groups…');
+    const result = await api('/api/send', { method: 'POST', body: JSON.stringify({ groups, message, mediaUrl: mediaUrl || null }) });
+    showNotification('Message sent to ' + result.sent + ' group(s).', 'success');
+    document.getElementById('manualMessage').value = '';
+  } catch (error) { showNotification(error.message, 'error'); }
+  finally { hideLoading(); }
+}
+async function disconnectWhatsApp() {
+  if (!confirm('Disconnect this WhatsApp Web session from the server?')) return;
+  try {
+    await api('/api/disconnect', { method: 'POST', body: '{}' });
+    whatsappConnected = false; availableGroups = []; displayGroups();
+    updateConnectionStatus(false, 'disconnected');
+    document.getElementById('qrSection').style.display = 'block';
+    showNotification('WhatsApp disconnected.', 'success');
+  } catch (error) { showNotification(error.message, 'error'); }
+}
