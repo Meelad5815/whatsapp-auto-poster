@@ -158,7 +158,7 @@ async function runAutomation(a) {
   let sent = 0;
   for (const groupId of a.groups) {
     for (const item of items) {
-      const key = crypto.createHash('sha256').update(JSON.stringify(item)).digest('hex');
+      const key = crypto.createHash('sha256').update(groupId + ':' + JSON.stringify(item)).digest('hex');
       if (a.avoidDuplicates && a.lastSentKeys.includes(key)) continue;
       const message = formatMessage(a.template, item, a.addTimestamp);
       await sendMessage(groupId, message, a.includeImages ? item.image : null);
