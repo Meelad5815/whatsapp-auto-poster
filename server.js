@@ -255,7 +255,7 @@ app.post('/api/scrape', async (req, res) => {
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 app.get('/api/automations', (req, res) => res.json({ automations: automations.map(publicAutomation) }));
-app.post('/api/automations', (req, res) => {
+app.post('/api/automations', async (req, res) => {
   try {
     const b = req.body || {};
     const url = await validatePublicUrl(b.url);
