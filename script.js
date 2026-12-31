@@ -40,18 +40,14 @@ async function connectWhatsApp() {
     const qrCode = document.getElementById('qrCode');
     qrCode.innerHTML = '<p>Waiting for WhatsApp QR code…</p>';
     if (qrSection) qrSection.style.display = 'block';
-    let qrShown = false;
     for (let i = 0; i < 45; i++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       try {
         const qr = await api('/api/qrcode');
-        if (!qrShown) {
-          qrCode.innerHTML = '';
-          const img = document.createElement('img');
-          img.src = qr.qrCode; img.alt = 'WhatsApp link QR code'; img.width = 260; img.height = 260;
-          qrCode.appendChild(img);
-          qrShown = true;
-        }
+        qrCode.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = qr.qrCode; img.alt = 'WhatsApp link QR code'; img.width = 260; img.height = 260;
+        qrCode.appendChild(img);
       } catch (_) {}
       const status = await api('/api/status');
       updateConnectionStatus(status.connected, status.state);
