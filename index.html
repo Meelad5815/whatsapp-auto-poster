@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WhatsApp Auto Poster - Real Integration</title>
+    <title>MRK Digital | WhatsApp Auto Poster</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="container">
         <header>
-            <h1>📱 WhatsApp Auto Poster Pro</h1>
-            <p class="subtitle">Extract data from websites and auto-post to WhatsApp groups</p>
+            <h1>📱 MRK Digital WhatsApp Auto Poster</h1>
+            <p class="subtitle">Live WhatsApp group management, scheduled posts and announcements</p>
             <div class="connection-status" id="connectionStatus">
                 <span class="status-dot offline"></span>
                 <span id="statusText">Not Connected</span>
@@ -96,6 +96,25 @@
                         <h4>Extracted Data Preview:</h4>
                         <div id="previewContent" class="preview-content"></div>
                     </div>
+                </div>
+            </section>
+
+            <!-- Manual posting and group controls -->
+            <section class="manual-post-section">
+                <h2>✉️ Manual Group Message</h2>
+                <p>Send a message to selected groups from your connected WhatsApp account.</p>
+                <div class="form-section">
+                    <div class="form-group">
+                        <label for="manualMessage">Message</label>
+                        <textarea id="manualMessage" rows="4" placeholder="Write your MRK announcement here..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="manualMediaUrl">Optional public image URL</label>
+                        <input type="url" id="manualMediaUrl" placeholder="https://example.com/poster.jpg">
+                    </div>
+                    <button type="button" class="btn-success" onclick="sendManualMessage()">Send to Selected Groups</button>
+                    <button type="button" class="btn-secondary" onclick="loadWhatsAppGroups()">Refresh Live Groups</button>
+                    <button type="button" class="btn-secondary" onclick="disconnectWhatsApp()">Disconnect WhatsApp</button>
                 </div>
             </section>
 
